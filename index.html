@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=1920"/>
+  <title>WasteWater SCADA — Central Operations Control v2</title>
+  <meta name="description" content="WasteWater SCADA v2 — Real-time monitoring dashboard for water and wastewater treatment plant operations. ISA-101/ISA-18.2 compliant."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+
+<!-- ══ SIMULATION MODE BANNER ════════════════════════════════════════ -->
+<div id="sim-banner">⚠ SIMULATION MODE — Phase 1 Demo — Not connected to live plant network</div>
+
+<!-- ══ ALARM DETAIL MODAL ═════════════════════════════════════════════ -->
+<div id="modal-overlay">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title" id="modal-title">Alarm Detail</div>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+    <div id="modal-note">⟵ Hold button 2 seconds to confirm action</div>
+  </div>
+</div>
+
+<!-- ══ CCTV OVERLAY ═══════════════════════════════════════════════════ -->
+<div id="cctv-overlay">
+  <div class="cctv-hdr">
+    <div class="cctv-title">📷 CCTV — <span id="cctv-cam-name">CAM-00</span></div>
+    <button class="cctv-close-btn" id="cctv-close">✕</button>
+  </div>
+  <div class="cctv-frame">
+    <div class="cctv-scan-line"></div>
+    <div class="cctv-no-feed">NO LIVE FEED</div>
+    <div class="cctv-phase2">Phase 2 Feature</div>
+  </div>
+  <div class="cctv-meta">
+    <div class="cctv-meta-row"><span class="cctv-label">Zone:</span> <span id="cctv-cam-zone">—</span></div>
+    <div class="cctv-meta-row"><span class="cctv-label">Timestamp:</span> <span id="cctv-timestamp">—</span></div>
+    <div class="cctv-meta-row"><span class="cctv-label">Status:</span> <span><span class="cctv-rec-dot"></span>Placeholder Frame</span></div>
+  </div>
+</div>
+
+<!-- ══ SHELVE DIALOG ══════════════════════════════════════════════════ -->
+<div id="shelve-dialog">
+  <div class="shelve-modal">
+    <h3>⏸ Shelve Alarm</h3>
+    <div style="font-size:11px;color:var(--ts);margin-bottom:10px" class="shelve-alarm-title"></div>
+    <label for="shelve-reason">Reason for shelving (required)</label>
+    <textarea id="shelve-reason" placeholder="e.g. Scheduled maintenance in progress — nuisance alarm expected until 20:00"></textarea>
+    <label for="shelve-duration" style="margin-top:10px">Shelve duration</label>
+    <select id="shelve-duration">
+      <option value="1">1 hour</option>
+      <option value="2">2 hours</option>
+      <option value="3">3 hours</option>
+      <option value="4">4 hours (maximum)</option>
+    </select>
+    <div class="shelve-actions">
+      <button class="shelve-cancel">Cancel</button>
+      <button class="shelve-confirm">Confirm Shelve</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ HANDOVER DIALOG ════════════════════════════════════════════════ -->
+<div id="handover-dialog">
+  <div class="handover-modal">
+    <div class="handover-hdr">
+      <h3>Shift Handover Summary</h3>
+      <button class="handover-close" id="handover-close">✕</button>
+    </div>
+    <div class="handover-body">
+      <pre id="handover-text"></pre>
+    </div>
+    <div class="handover-footer">
+      <button onclick="document.getElementById('handover-dialog').classList.remove('open')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SHELL ══════════════════════════════════════════════════════════ -->
+<div id="shell">
+
+  <!-- ══ TOP BAR ════════════════════════════════════════════════════ -->
+  <header id="tb">
+    <div class="tb-logo">
+      <img class="tb-logo-img" src="../Logo.png" alt="WasteWater SCADA Logo" draggable="false"/>
+      <div>
+        <div class="tb-sn">WasteWater SCADA</div>
+        <div class="tb-ss">Central Operations Control</div>
+      </div>
+    </div>
+
+    <div class="tb-divider"></div>
+
+    <div class="tb-mid">
+      <div class="live"><div class="live-dot"></div>Live System Data</div>
+
+      <div class="tabs">
+        <div class="tab act" data-tab="overview" id="tab-overview">Overview</div>
+        <div class="tab" data-tab="alarms" id="tab-alarms">
+          Alarm Center
+          <span class="alarm-tab-badge" id="alarm-tab-badge">4</span>
+        </div>
+        <div class="tab" data-tab="process" id="tab-process">Process Detail</div>
+      </div>
+    </div>
+
+    <div class="tb-right">
+      <div class="op-badge">
+        <div class="op-avatar">OA</div>
+        <div>
+          <div class="op-name">Omar Al-Amin</div>
+          <div class="op-shift" id="shift-rem">Shift ends in 3h 07m</div>
+        </div>
+      </div>
+      <div class="mode-badge mode-auto">AUTO</div>
+      <div class="crit-badge blink" id="hdr-crit">
+        <span class="bdot"></span><span>2 Critical</span>
+      </div>
+      <div class="tb-divider"></div>
+      <div class="dt-wrap">
+        <div class="dt-time" id="lt">18:56:51</div>
+        <div class="dt-date" id="ld">Sunday, 6 Apr 2026</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══ OVERVIEW TAB ═══════════════════════════════════════════════ -->
+  <div id="panel-overview">
+
+    <!-- ══ LEFT PANEL ═══════════════════════════════════════════════ -->
+    <aside id="lp">
+
+      <!-- System KPIs -->
+      <div class="card" style="padding:10px 11px">
+        <div class="ct">System Overview</div>
+        <div class="ov-grid">
+          <div class="ov-s"><div class="ov-v">46</div><div class="ov-l">Total Equip.</div></div>
+          <div class="ov-s"><div class="ov-v cy">38</div><div class="ov-l">Active</div></div>
+          <div class="ov-s"><div class="ov-v ye">2</div><div class="ov-l">Maint.</div></div>
+        </div>
+        <div class="off-row">
+          <span style="font-size:10px;color:var(--ts)">⚠ Offline</span>
+          <span>2 — DS-3 · P-02</span>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="card" style="padding:10px 11px;flex:1;min-height:0;overflow:hidden">
+        <div class="ct">Key Performance Indicators</div>
+        <div class="kpi-list">
+
+          <div class="ki">
+            <div class="ki-row">
+              <span class="ki-name">Inflow Rate</span>
+              <div class="ki-right">
+                <span class="trend t-up">▲</span>
+                <span class="ki-val" id="kpi-inflow">3,840<span class="ki-unit">m³/h</span></span>
+              </div>
+            </div>
+            <div class="bar"><div class="bar-f ok" id="kpi-bar-inflow" style="width:76%"></div></div>
+          </div>
+
+          <div class="ki">
+            <div class="ki-row">
+              <span class="ki-name">Outflow Rate</span>
+              <div class="ki-right">
+                <span class="trend t-st">—</span>
+                <span class="ki-val" id="kpi-outflow">3,610<span class="ki-unit">m³/h</span></span>
+              </div>
+            </div>
+            <div class="bar"><div class="bar-f ok" id="kpi-bar-outflow" style="width:72%"></div></div>
+          </div>
+
+          <div class="ki">
+            <div class="ki-row">
+              <span class="ki-name">Treatment Efficiency</span>
+              <div class="ki-right">
+                <span class="trend t-dn">▼</span>
+                <span class="ki-val" id="kpi-eff">88<span class="ki-unit">%</span></span>
+              </div>
+            </div>
+            <div class="bar"><div class="bar-f warn" id="kpi-bar-eff" style="width:88%"></div></div>
+          </div>
+
+          <div class="ki">
+            <div class="ki-row">
+              <span class="ki-name">System Load</span>
+              <div class="ki-right">
+                <span class="trend t-st">—</span>
+                <span class="ki-val" id="kpi-load">71<span class="ki-unit">%</span></span>
+              </div>
+            </div>
+            <div class="bar"><div class="bar-f ok" id="kpi-bar-load" style="width:71%"></div></div>
+          </div>
+
+          <div class="ki">
+            <div class="ki-row">
+              <span class="ki-name">Energy Consumption</span>
+              <div class="ki-right">
+                <span class="trend t-up">▲</span>
+                <span class="ki-val" id="kpi-energy">2.4<span class="ki-unit">MW</span></span>
+              </div>
+            </div>
+            <div class="bar"><div class="bar-f warn" id="kpi-bar-energy" style="width:86%"></div></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Safety & Health -->
+      <div class="card safety-panel" style="padding:10px 11px">
+        <div class="ct">Safety &amp; Health</div>
+        <div class="circles">
+          <div class="cw">
+            <div class="cwr">
+              <svg class="csvg" width="54" height="54" viewBox="0 0 58 58">
+                <circle class="cbg" cx="29" cy="29" r="24"/>
+                <circle class="cf-ok" cx="29" cy="29" r="24" stroke-dasharray="150.8" stroke-dashoffset="6.0"/>
+              </svg>
+              <div class="ci"><div class="cp-pct">96%</div></div>
+            </div>
+            <div class="cp-name">System<br>Health</div>
+          </div>
+          <div class="cw">
+            <div class="cwr">
+              <svg class="csvg" width="54" height="54" viewBox="0 0 58 58">
+                <circle class="cbg" cx="29" cy="29" r="24"/>
+                <circle class="cf-wr" cx="29" cy="29" r="24" stroke-dasharray="150.8" stroke-dashoffset="21.1"/>
+              </svg>
+              <div class="ci"><div class="cp-pct">86%</div></div>
+            </div>
+            <div class="cp-name">Zones<br>Healthy</div>
+          </div>
+          <div class="cw">
+            <div class="cwr">
+              <svg class="csvg" width="54" height="54" viewBox="0 0 58 58">
+                <circle class="cbg" cx="29" cy="29" r="24"/>
+                <circle class="cf-ok" cx="29" cy="29" r="24" stroke-dasharray="150.8" stroke-dashoffset="9.0"/>
+              </svg>
+              <div class="ci"><div class="cp-pct">94%</div></div>
+            </div>
+            <div class="cp-name">Equip.<br>Uptime</div>
+          </div>
+          <div class="leg">
+            <div class="li"><div class="ld" style="background:var(--teal)"></div>Healthy</div>
+            <div class="li"><div class="ld" style="background:var(--yellow)"></div>Warning</div>
+            <div class="li"><div class="ld" style="background:var(--red)"></div>Fault</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Water Quality -->
+      <div class="card" style="padding:10px 11px;flex:1.2;min-height:0;overflow:hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
+          <div class="ct" style="margin-bottom:0">Water Quality</div>
+          <span style="font-size:9px;font-weight:700;color:var(--yellow);background:rgba(255,179,0,.08);border:1px solid rgba(255,179,0,.2);border-radius:4px;padding:2px 7px">2 Warning</span>
+        </div>
+        <div class="wq-grid" id="wq-grid"></div>
+      </div>
+
+    </aside>
+
+    <!-- ══ CENTER PANEL ══════════════════════════════════════════════ -->
+    <main id="cp">
+      <div class="cp-header">
+        <div>
+          <div class="cp-title">Process Flow Schematic — P&amp;ID View</div>
+          <div class="cp-subtitle">7 Treatment Zones · Click fault equipment for alarm detail</div>
+        </div>
+        <div class="zone-badges">
+          <div class="sb sb-ok"><div class="sb-dot" style="background:var(--c)"></div>5 Nominal</div>
+          <div class="sb sb-wrn"><div class="sb-dot" style="background:var(--yellow)"></div>1 Warning</div>
+          <div class="sb sb-err"><div class="sb-dot blink" style="background:var(--red)"></div>1 Alert</div>
+        </div>
+      </div>
+
+      <!-- P&ID Schematic -->
+      <div id="schematic-container"></div>
+
+      <!-- Zone Status Strip -->
+      <div class="zone-strip" id="zone-strip-main"></div>
+    </main>
+
+    <!-- ══ RIGHT PANEL ═══════════════════════════════════════════════ -->
+    <aside id="rp">
+
+      <!-- Active Alarms -->
+      <div class="card alarm-panel">
+        <div class="alm-hdr">
+          <div class="alm-title">⚠ Active Alarms</div>
+          <div class="alm-counts">
+            <span class="ac ac-r" id="alm-count-crit">● Crit 2</span>
+            <span class="ac ac-y" id="alm-count-warn">● Warn 2</span>
+          </div>
+        </div>
+        <div class="alm-list" id="alm-list-main"></div>
+      </div>
+
+      <!-- Devices & Sensors -->
+      <div class="card dev-panel">
+        <div class="ct">Equipment by Category</div>
+        <div class="dev-cards">
+          <div class="dc">
+            <div class="dc-hdr"><span class="dc-name">⚙ Pumps</span><span class="dc-total">18</span></div>
+            <div class="dc-bars">
+              <div class="dbr"><span class="dbl" style="color:var(--green)">Act</span><div class="dbt"><div class="dbf" style="width:72%;background:var(--green)"></div></div><span class="dbv">13</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--yellow)">Mnt</span><div class="dbt"><div class="dbf" style="width:17%;background:var(--yellow)"></div></div><span class="dbv">3</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--red)">Off</span><div class="dbt"><div class="dbf" style="width:11%;background:var(--red)"></div></div><span class="dbv">2</span></div>
+            </div>
+          </div>
+          <div class="dc">
+            <div class="dc-hdr"><span class="dc-name">🌬 Blowers</span><span class="dc-total">6</span></div>
+            <div class="dc-bars">
+              <div class="dbr"><span class="dbl" style="color:var(--green)">Act</span><div class="dbt"><div class="dbf" style="width:100%;background:var(--green)"></div></div><span class="dbv">6</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--yellow)">Mnt</span><div class="dbt"><div class="dbf" style="width:0%"></div></div><span class="dbv">0</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--red)">Off</span><div class="dbt"><div class="dbf" style="width:0%"></div></div><span class="dbv">0</span></div>
+            </div>
+          </div>
+          <div class="dc">
+            <div class="dc-hdr"><span class="dc-name">📡 Sensors</span><span class="dc-total">22</span></div>
+            <div class="dc-bars">
+              <div class="dbr"><span class="dbl" style="color:var(--green)">Act</span><div class="dbt"><div class="dbf" style="width:86%;background:var(--green)"></div></div><span class="dbv">19</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--yellow)">Mnt</span><div class="dbt"><div class="dbf" style="width:5%;background:var(--yellow)"></div></div><span class="dbv">1</span></div>
+              <div class="dbr"><span class="dbl" style="color:var(--red)">Off</span><div class="dbt"><div class="dbf" style="width:9%;background:var(--red)"></div></div><span class="dbv">2</span></div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:5px;font-size:9px;color:var(--red);font-weight:600">● Offline: DS-3 (Aeration T3) · P-02 (Bio Zone B)</div>
+      </div>
+
+    </aside>
+
+  </div><!-- /panel-overview -->
+
+  <!-- ══ ALARM CENTER TAB (60/40 SPLIT) ════════════════════════════ -->
+  <div id="panel-alarms">
+    <!-- 60% — Alarm List -->
+    <div class="alarms-left">
+      <div class="alarms-toolbar">
+        <div class="alarms-toolbar-title">Alarm Center</div>
+        <div class="alarm-analytics">
+          <div class="aa-stat"><div class="aa-val" id="aa-total">4</div><div class="aa-lbl">ACTIVE</div></div>
+          <div class="aa-stat"><div class="aa-val red" id="aa-crit">2</div><div class="aa-lbl">CRITICAL</div></div>
+          <div class="aa-stat"><div class="aa-val yellow" id="aa-ack">0</div><div class="aa-lbl">ACK'D</div></div>
+          <div class="aa-stat"><div class="aa-val" id="aa-shelved">0</div><div class="aa-lbl">SHELVED</div></div>
+        </div>
+      </div>
+      <div class="alarm-filters">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="critical">Critical</button>
+        <button class="filter-btn" data-filter="warning">Warning</button>
+        <button class="filter-btn" data-filter="unack">Unacknowledged</button>
+        <button class="filter-btn" data-filter="shelved">Shelved</button>
+      </div>
+      <div class="alarms-list-full" id="alm-list-full"></div>
+    </div>
+
+    <!-- 40% — Live Schematic (read-only) -->
+    <div class="alarms-right">
+      <div class="asp-title">Live Process Schematic — Read Only</div>
+      <div class="asp-readonly-note">Process context preserved while managing alarms (ISA-18.2 §5)</div>
+      <div class="asp-body">
+        <div id="asp-schematic" style="width:100%;height:100%;background:rgba(1,6,16,.6);border:1px solid var(--b);border-radius:10px;overflow:hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PROCESS DETAIL TAB ════════════════════════════════════════ -->
+  <div id="panel-process">
+    <div id="panel-process-inner">
+      <div class="pd-header">
+        <div>
+          <div class="pd-title">Process Detail — Engineering View</div>
+          <div style="font-size:10px;color:var(--ts);margin-top:2px">Full P&amp;ID diagnostic · Click equipment nodes to inspect</div>
+        </div>
+        <div class="pd-readonly-badge">👁 READ ONLY — No control actions in Phase 1</div>
+      </div>
+      <div class="pd-schematic">
+        <div id="pd-schematic-inner" style="width:100%;height:100%"></div>
+      </div>
+      <!-- Engineering sub-panels -->
+      <div class="pd-panels">
+        <!-- Aeration -->
+        <div class="pd-panel">
+          <div class="pd-panel-title">Aeration — Z-03</div>
+          <div class="pd-row"><span>Blowers Running</span><span class="pd-val">4/4</span></div>
+          <div class="pd-row"><span>DO Setpoint</span><span class="pd-val">7.0 <span class="pd-tag">mg/L</span></span></div>
+          <div class="pd-row"><span>DO Actual</span><span class="pd-val" style="color:var(--yellow)">4.8 <span class="pd-tag">mg/L</span></span></div>
+          <div class="pd-row"><span>Aeration Energy</span><span class="pd-val">680 <span class="pd-tag">kW</span></span></div>
+          <div class="bar" style="margin-top:6px"><div class="bar-f warn" style="width:68%"></div></div>
+        </div>
+        <!-- Chemical Dosing -->
+        <div class="pd-panel">
+          <div class="pd-panel-title">Chemical Dosing — Z-05</div>
+          <div class="pd-row"><span>Chlorine Dose Rate</span><span class="pd-val">2.1 <span class="pd-tag">mg/L</span></span></div>
+          <div class="pd-row"><span>Chlorine Tank</span><span class="pd-val" style="color:var(--green)">78%</span></div>
+          <div class="pd-row"><span>Polymer Dose Rate</span><span class="pd-val">3.2 <span class="pd-tag">mg/L</span></span></div>
+          <div class="pd-row"><span>Coagulant Tank</span><span class="pd-val" style="color:var(--yellow)">42%</span></div>
+          <div class="bar" style="margin-top:6px"><div class="bar-f ok" style="width:78%"></div></div>
+        </div>
+        <!-- Sludge Handling -->
+        <div class="pd-panel">
+          <div class="pd-panel-title">Sludge Handling — Z-06</div>
+          <div class="pd-row"><span>Thickener Level</span><span class="pd-val">62%</span></div>
+          <div class="pd-row"><span>Digester Temp</span><span class="pd-val">35.2 <span class="pd-tag">°C</span></span></div>
+          <div class="pd-row"><span>Biogas Production</span><span class="pd-val">480 <span class="pd-tag">m³/d</span></span></div>
+          <div class="pd-row"><span>Dewatering Press</span><span class="pd-val" style="color:var(--green)">Running</span></div>
+          <div class="bar" style="margin-top:6px"><div class="bar-f ok" style="width:62%"></div></div>
+        </div>
+        <!-- Flow Rates -->
+        <div class="pd-panel">
+          <div class="pd-panel-title">Flow Summary</div>
+          <div class="pd-row"><span>Z-01 Intake</span><span class="pd-val">3,840 <span class="pd-tag">m³/h</span></span></div>
+          <div class="pd-row"><span>Z-03 Bio Flow</span><span class="pd-val">3,720 <span class="pd-tag">m³/h</span></span></div>
+          <div class="pd-row"><span>Z-07 Discharge</span><span class="pd-val">3,520 <span class="pd-tag">m³/h</span></span></div>
+          <div class="pd-row"><span>Sludge Return</span><span class="pd-val">240 <span class="pd-tag">m³/h</span></span></div>
+          <div class="bar" style="margin-top:6px"><div class="bar-f ok" style="width:92%"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ BOTTOM BAR ════════════════════════════════════════════════ -->
+  <section id="bm">
+
+    <!-- Zone Health -->
+    <div style="display:flex;flex-direction:column;justify-content:center;gap:3px;flex-shrink:0;min-width:360px">
+      <div class="bm-zones-title">Process Health</div>
+      <div class="bm-zone-row" id="bm-zone-row"></div>
+    </div>
+
+    <div style="width:1px;background:var(--b);margin:4px 0;flex-shrink:0"></div>
+
+    <!-- Equipment Categories -->
+    <div class="bm-equip" style="flex:1">
+      <div class="eq-cat">
+        <div class="eq-cat-hdr"><span class="eq-cat-name">⚙ Pumps</span></div>
+        <div class="eq-counts">
+          <span class="eq-count active">13</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count maint">3</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count offline">2</span>
+        </div>
+        <div class="stt"><div class="stf ok" style="width:72%"></div></div>
+      </div>
+      <div class="eq-cat">
+        <div class="eq-cat-hdr"><span class="eq-cat-name">🌬 Blowers</span></div>
+        <div class="eq-counts">
+          <span class="eq-count active">6</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count maint">0</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count offline">0</span>
+        </div>
+        <div class="stt"><div class="stf ok" style="width:100%"></div></div>
+      </div>
+      <div class="eq-cat">
+        <div class="eq-cat-hdr"><span class="eq-cat-name">🔧 Valves</span></div>
+        <div class="eq-counts">
+          <span class="eq-count active">28</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count maint">2</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count offline">0</span>
+        </div>
+        <div class="stt"><div class="stf ok" style="width:93%"></div></div>
+      </div>
+      <div class="eq-cat">
+        <div class="eq-cat-hdr"><span class="eq-cat-name">📡 Sensors</span></div>
+        <div class="eq-counts">
+          <span class="eq-count active">19</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count maint">1</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count offline">2</span>
+        </div>
+        <div class="stt"><div class="stf pt" style="width:86%"></div></div>
+      </div>
+      <div class="eq-cat">
+        <div class="eq-cat-hdr"><span class="eq-cat-name">💊 Dosing</span></div>
+        <div class="eq-counts">
+          <span class="eq-count active">5</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count maint">1</span>
+          <span style="color:var(--tm);font-size:9px">/</span>
+          <span class="eq-count offline">0</span>
+        </div>
+        <div class="stt"><div class="stf ok" style="width:83%"></div></div>
+      </div>
+    </div>
+
+    <div style="width:1px;background:var(--b);margin:4px 0;flex-shrink:0"></div>
+
+    <!-- Safety Gauges -->
+    <div class="pump-circles" style="flex-shrink:0">
+      <div class="pcw">
+        <div class="pcwr">
+          <svg class="pcsvg" width="52" height="52" viewBox="0 0 52 52">
+            <circle class="pcbg" cx="26" cy="26" r="22"/>
+            <circle class="pcf ok" cx="26" cy="26" r="22" stroke-dasharray="138.2" stroke-dashoffset="8.3"/>
+          </svg>
+          <div class="pci"><div class="pc-val">94%</div></div>
+        </div>
+        <div class="pc-name">System<br>Health</div>
+      </div>
+      <div class="pcw">
+        <div class="pcwr">
+          <svg class="pcsvg" width="52" height="52" viewBox="0 0 52 52">
+            <circle class="pcbg" cx="26" cy="26" r="22"/>
+            <circle class="pcf warn" cx="26" cy="26" r="22" stroke-dasharray="138.2" stroke-dashoffset="19.3"/>
+          </svg>
+          <div class="pci"><div class="pc-val">86%</div></div>
+        </div>
+        <div class="pc-name">Zones<br>Healthy</div>
+      </div>
+      <div class="pcw">
+        <div class="pcwr">
+          <svg class="pcsvg" width="52" height="52" viewBox="0 0 52 52">
+            <circle class="pcbg" cx="26" cy="26" r="22"/>
+            <circle class="pcf ok" cx="26" cy="26" r="22" stroke-dasharray="138.2" stroke-dashoffset="11.1"/>
+          </svg>
+          <div class="pci"><div class="pc-val">92%</div></div>
+        </div>
+        <div class="pc-name">Equip.<br>Uptime</div>
+      </div>
+    </div>
+
+    <div style="width:1px;background:var(--b);margin:4px 0;flex-shrink:0"></div>
+
+    <!-- Legend -->
+    <div class="bm-legend">
+      <div class="bm-leg-item"><div class="bm-leg-dot" style="background:var(--c)"></div>Operational</div>
+      <div class="bm-leg-item"><div class="bm-leg-dot" style="background:var(--yellow)"></div>Maintenance</div>
+      <div class="bm-leg-item"><div class="bm-leg-dot" style="background:var(--red)"></div>Fault/Offline</div>
+    </div>
+
+  </section>
+
+  <!-- ══ ALARM HISTORY STRIP ═══════════════════════════════════════ -->
+  <div id="hist-strip">
+    <div class="hb-title">ALARM HISTORY</div>
+    <div class="hb-scroll" id="hb-scroll"></div>
+    <button class="handover-btn" id="handover-btn">Handover Summary</button>
+  </div>
+
+</div><!-- /shell -->
+
+<!-- ── Data Files ──────────────────────────────────────────────────── -->
+<script src="data/zones.js"></script>
+<script src="data/alarms.js"></script>
+<script src="data/waterquality.js"></script>
+<script src="data/equipment.js"></script>
+
+<!-- ── Components ─────────────────────────────────────────────────── -->
+<script src="components/overlay.js"></script>
+<script src="components/alarm-card.js"></script>
+<script src="components/modal.js"></script>
+<script src="components/schematic.js"></script>
+
+<!-- ── Application ────────────────────────────────────────────────── -->
+<script src="app.js"></script>
+
+</body>
+</html>
